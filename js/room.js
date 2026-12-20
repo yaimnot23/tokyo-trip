@@ -55,13 +55,30 @@ export function leaveRoom(CONFIG) {
   location.reload();
 }
 
+/* ---- 방 코드 / 초대 코드 ----
+   방 키(64자리) 자체가 곧 입장권입니다. 화면에는 앞 6자리만 '방 코드'로 보여 주고(같은 방인지 비교용),
+   전체 64자리는 '초대 코드'(또는 초대 링크)로 공유합니다. 초대 코드로는 이미 있는 방에만 들어갈 수 있어요. */
+export const roomShortId = (key) => String(key || "").slice(0, 6);
+export const keyFromInvite = (text) => { const m = String(text || "").toLowerCase().match(/[0-9a-f]{64}/); return m ? m[0] : null; };
+export const inviteLink = (key) => new URL("index.html", location.href).href.split("#")[0] + "#room=" + key;
+
 // 방 키를 돌려줌. Firebase 미설정(로컬 모드)이면 null
-export async function ensureRoom(CONFIG, forcePrompt = false) {
+// joinOnly: 초대 코드/링크로 온 경우 → 방이 없으면 새로 만들지 않고 실패 처리
+export async function ensureRoom(CONFIG, forcePrompt = false, notice = "") {
   if (!(CONFIG.FIREBASE && CONFIG.FIREBASE.projectId)) return null;
+  const remember = (key) => () => { try { localStorage.setItem(storeKey(CONFIG), key); } catch {} };
+  // 초대 링크(#room=<64자리>)는 저장된 방보다 우선. 열자마자 주소창에서 지운다.
+  const hm = location.hash.match(/room=([0-9a-fA-F]{64})/);
+  if (hm) {
+    try { history.replaceState(null, "", location.pathname + location.search); } catch {}
+    const key = hm[1].toLowerCase();
+    return { key, joinOnly: true, remember: remember(key) };
+  }
   if (!forcePrompt) { try { const k = localStorage.getItem(storeKey(CONFIG)); if (/^[0-9a-f]{64}$/.test(k || "")) return { key: k }; } catch {} }
-  const pw = await askPassword();
-  const key = deriveRoomKey(pw, CONFIG.FIREBASE.projectId);
-  return { key, remember: () => { try { localStorage.setItem(storeKey(CONFIG), key); } catch {} } };
+  const r = await askRoom(notice);
+  if (r.key) return { key: r.key, joinOnly: true, remember: remember(r.key) };
+  const key = deriveRoomKey(r.pw, CONFIG.FIREBASE.projectId);
+  return { key, remember: remember(key) };
 }
 
 /* ---- 아주 작은 자체 UI (ui.js 와 순환 import 방지) ---- */
@@ -74,21 +91,44 @@ function overlay(html) {
 const btn = "border:1px solid #ddd;background:#fff;border-radius:10px;padding:10px 14px;font-size:15px;cursor:pointer";
 const btnP = "border:1px solid #e4572e;background:#e4572e;color:#fff;border-radius:10px;padding:10px 14px;font-size:15px;cursor:pointer";
 
-export function askPassword() {
+// 입장 화면: 비밀번호 입력 ↔ 초대 코드 입력 전환. {pw} 또는 {key} 를 돌려줌
+export function askRoom(notice = "") {
   return new Promise((resolve) => {
     const el = overlay(`
       <h2 style="margin:0 0 6px;font-size:20px">🗼 여행 방 입장</h2>
-      <p style="margin:0 0 14px;color:#666;font-size:14px;line-height:1.5">친구들과 정한 <b>방 비밀번호</b>를 입력하세요.<br>이 기기에는 비밀번호가 아니라 변환된 방 키만 저장돼요.</p>
-      <input type="password" autocomplete="current-password" placeholder="방 비밀번호 (8자 이상)" style="width:100%;font-size:16px;padding:11px;border:1px solid #ccc;border-radius:10px;margin-bottom:6px">
+      <p class="desc" style="margin:0 0 14px;color:#666;font-size:14px;line-height:1.5"></p>
+      <input style="width:100%;font-size:16px;padding:11px;border:1px solid #ccc;border-radius:10px;margin-bottom:6px;background:#fff;color:#1d1d1f">
       <div class="msg" style="color:#c0392b;font-size:13px;min-height:18px"></div>
-      <button type="submit" style="${btnP};width:100%;margin-top:4px">입장</button>`);
-    const f = el.querySelector("form"), inp = el.querySelector("input"), msg = el.querySelector(".msg");
+      <button type="submit" style="${btnP};width:100%;margin-top:4px">입장</button>
+      <button type="button" class="sw" style="width:100%;margin-top:12px;border:0;background:none;color:#e4572e;font-size:14px;cursor:pointer;text-decoration:underline"></button>`);
+    const f = el.querySelector("form"), inp = el.querySelector("input"), msg = el.querySelector(".msg"),
+      desc = el.querySelector(".desc"), sw = el.querySelector(".sw");
+    let mode = "pw";
+    const apply = () => {
+      if (mode === "pw") {
+        desc.innerHTML = "친구들과 정한 <b>방 비밀번호</b>를 입력하세요.<br>이 기기에는 비밀번호가 아니라 변환된 방 키만 저장돼요.";
+        inp.type = "password"; inp.autocomplete = "current-password"; inp.placeholder = "방 비밀번호 (8자 이상)";
+        sw.textContent = "초대 코드(또는 링크)로 입장 →";
+      } else {
+        desc.innerHTML = "친구가 공유한 <b>초대 코드</b>(또는 초대 링크)를 붙여넣으세요.<br>이미 만들어진 방에만 들어갈 수 있고, 새 방은 만들어지지 않아요.";
+        inp.type = "text"; inp.autocomplete = "off"; inp.placeholder = "초대 코드 또는 링크 붙여넣기";
+        sw.textContent = "← 비밀번호로 입장";
+      }
+      inp.value = ""; msg.style.color = "#c0392b"; msg.textContent = ""; inp.focus();
+    };
+    sw.onclick = () => { mode = mode === "pw" ? "code" : "pw"; apply(); };
+    apply(); msg.textContent = notice;
     setTimeout(() => inp.focus(), 50);
     f.addEventListener("submit", (e) => {
       e.preventDefault();
+      if (mode === "code") {
+        const key = keyFromInvite(inp.value);
+        if (!key) { msg.textContent = "초대 코드 형식이 아니에요 (영문·숫자 64자리). 통째로 복사해 붙여넣어 주세요."; return; }
+        el.remove(); resolve({ key }); return;
+      }
       if (inp.value.length < 8) { msg.textContent = "8자 이상 입력하세요"; return; }
       msg.style.color = "#666"; msg.textContent = "확인 중…";
-      setTimeout(() => { const v = inp.value; el.remove(); resolve(v); }, 30);
+      setTimeout(() => { const v = inp.value; el.remove(); resolve({ pw: v }); }, 30);
     });
   });
 }
@@ -98,7 +138,7 @@ export function confirmCreate() {
   return new Promise((resolve) => {
     const el = overlay(`
       <h2 style="margin:0 0 8px;font-size:19px">이 비밀번호의 방이 없어요</h2>
-      <p style="margin:0 0 16px;color:#555;font-size:14px;line-height:1.55">친구가 이미 방을 만들었다면 <b>비밀번호를 잘못 입력</b>한 거예요(대소문자·띄어쓰기 확인).<br>처음 만드는 거라면 새 방을 만들고 초안 일정을 채웁니다.</p>
+      <p style="margin:0 0 16px;color:#555;font-size:14px;line-height:1.55">친구가 이미 방을 만들었다면 <b>비밀번호를 잘못 입력</b>한 거예요(대소문자·띄어쓰기 확인).<br>처음 만드는 거라면 새 방을 만들고 초안 일정을 채웁니다.<br><b>친구가 이미 방을 만들었다면 '다시 입력'을 누르고, 친구가 알려준 초대 코드로 입장하세요.</b></p>
       <div style="display:flex;gap:8px"><button type="button" class="no" style="${btn};flex:1">다시 입력</button><button type="button" class="yes" style="${btnP};flex:1">새 방 만들기</button></div>`);
     el.querySelector(".no").onclick = () => { el.remove(); resolve(false); };
     el.querySelector(".yes").onclick = () => { el.remove(); resolve(true); };

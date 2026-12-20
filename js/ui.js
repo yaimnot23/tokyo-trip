@@ -11,7 +11,7 @@ import {
   mapsDayUrl, parseCoords, usesLodging, guessCat, fmtRating,
 } from "./calc.js";
 import { PLACES } from "./seed.js";
-import { leaveRoom } from "./room.js";
+import { leaveRoom, inviteLink, roomShortId } from "./room.js";
 
 export function h(tag, attrs = {}, ...kids) {
   const el = document.createElement(tag);
@@ -49,6 +49,33 @@ export function syncBadge() {
     el.title = app.syncError ? String(app.syncError.message || app.syncError) : "";
   };
   subscribe(upd); upd(); return el;
+}
+
+/* ---------- 방 코드 · 초대 ---------- */
+// 헤더의 "방 #5b1ce5" — 친구와 같은 방인지 비교용. 누르면 초대 코드/링크 공유 창
+export function roomChip() {
+  const key = app.store && app.store.roomKey;
+  if (!key) return null; // 로컬 모드
+  return h("button", { type: "button", class: "badge room-chip", title: "방 코드 · 눌러서 초대 코드/링크 복사", onclick: openRoomShare }, "방 #" + roomShortId(key));
+}
+export function openRoomShare() {
+  const key = app.store.roomKey, link = inviteLink(key), dlg = h("dialog", { class: "sheet" });
+  const close = () => { dlg.close(); dlg.remove(); };
+  const copy = async (text, msg) => { try { await navigator.clipboard.writeText(text); toast(msg); } catch { toast("복사 실패 — 아래 칸을 눌러 직접 복사하세요"); } };
+  const box = h("input", { readonly: true, value: key, onfocus: (e) => e.target.select(), style: "font-family:monospace;font-size:12px" });
+  dlg.append(h("form", { method: "dialog", onsubmit: (e) => { e.preventDefault(); close(); } },
+    h("h3", {}, "🔑 방 공유"),
+    h("p", {}, "방 코드 ", h("b", { style: "font-family:monospace;font-size:18px" }, "#" + roomShortId(key))),
+    h("p", { class: "hint" }, "친구 화면 위쪽의 방 코드와 같으면 같은 방이에요. 다르면 서로 다른 방에 들어와 있는 거예요."),
+    h("fieldset", {}, h("legend", {}, "친구 초대"),
+      h("div", { class: "tool-btns" },
+        h("button", { type: "button", class: "btn primary", onclick: () => copy(link, "초대 링크를 복사했어요") }, "🔗 초대 링크 복사"),
+        h("button", { type: "button", class: "btn", onclick: () => copy(key, "초대 코드를 복사했어요") }, "📋 초대 코드 복사")),
+      box,
+      h("p", { class: "hint" }, "링크를 열거나, 입장 화면의 '초대 코드로 입장'에 코드를 붙여넣으면 이 방에 들어와요. 새 방은 만들어지지 않아요."),
+      h("p", { class: "hint" }, "⚠ 초대 코드·링크를 아는 사람은 누구나 이 방을 편집할 수 있어요(비밀번호와 같은 권한). 믿는 친구에게만 보내세요. 비밀번호 자체는 코드에서 알아낼 수 없어요.")),
+    h("div", { class: "dlg-btns" }, h("span", { class: "grow" }), h("button", { type: "submit", class: "btn" }, "닫기"))));
+  document.body.appendChild(dlg); dlg.showModal(); dlg.addEventListener("cancel", () => dlg.remove());
 }
 
 /* ---------- 일차 탭 ---------- */
@@ -430,7 +457,7 @@ export function openSettings() {
           try { const n = await refineCoords((i, n, name) => (prog.textContent = `보정 중 ${i}/${n}: ${name}`)); prog.textContent = `${n}곳 좌표를 Google 기준으로 보정했어요`; } catch (e) { prog.textContent = String(e.message || e); }
         } }, "📍 좌표 Google로 보정"),
         h("button", { type: "button", class: "btn", onclick: () => { clearLegCache(); toast("이동 계산 캐시를 비웠어요"); } }, "🔄 이동 계산 다시"),
-        app.store.mode === "firebase" ? h("button", { type: "button", class: "btn", onclick: () => { if (confirm("이 기기에서 방을 나갈까요? (다시 들어오려면 비밀번호가 필요해요)")) leaveRoom(app.CONFIG); } }, "🚪 방 나가기") : null,
+        app.store.mode === "firebase" ? h("button", { type: "button", class: "btn", onclick: () => { if (confirm("이 기기에서 방을 나갈까요? (다시 들어오려면 비밀번호나 초대 코드가 필요해요)")) leaveRoom(app.CONFIG); } }, "🚪 방 나가기") : null,
         h("button", { type: "button", class: "btn", onclick: async () => { try { await navigator.clipboard.writeText(JSON.stringify({ trip: app.trip, stops: app.stops }, null, 2)); toast("JSON 백업을 복사했어요"); } catch { toast("복사 실패"); } } }, "📋 JSON 백업 복사")),
       prog,
       h("p", { class: "hint" }, `저장소: ${app.store.mode === "firebase" ? "Firebase (실시간 공유)" : "이 브라우저 로컬 (공유 안 됨)"} · 지도: ${app.mapsOK ? "연결됨" : "미연결 (" + app.mapsReason + ")"}`)),

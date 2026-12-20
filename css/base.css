@@ -23,6 +23,8 @@ a{color:inherit}
 .icon{border:0;background:none;font-size:20px;cursor:pointer;padding:6px}
 
 .badge{font-size:12px;padding:3px 9px;border-radius:99px;border:1px solid var(--line);white-space:nowrap}
+button.badge{background:transparent;font:inherit;font-size:12px;cursor:pointer}
+.room-chip{color:var(--mute);font-family:ui-monospace,Consolas,monospace}
 .badge.ok{color:var(--ok);border-color:var(--ok)} .badge.warn{color:var(--warn);border-color:var(--warn)} .badge.bad{color:var(--bad);border-color:var(--bad)}
 
 .day-tabs{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 6px;scrollbar-width:none}

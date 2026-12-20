@@ -27,10 +27,15 @@ export async function init() {
   if (hashDay) app.day = hashDay;
 
   // Firebase 사용 시: 방 비밀번호 → 방 키. 방이 없으면 확인 후 생성, 거절하면 다시 입력
+  let notice = "";
   for (let retry = false; ; retry = true) {
-    const room = await ensureRoom(CONFIG, retry);
+    const room = await ensureRoom(CONFIG, retry, notice); notice = "";
     try { app.store = await createStore(CONFIG, room, confirmCreate); break; }
-    catch (e) { if (e && e.code === "declined") continue; throw e; }
+    catch (e) {
+      if (e && e.code === "declined") continue;
+      if (e && e.code === "noroom") { notice = "그 초대 코드의 방이 없어요. 코드를 다시 확인해 주세요."; continue; }
+      throw e;
+    }
   }
   app.store.onChange((st) => {
     app.trip = { ...DEFAULT_TRIP, ...(st.trip || {}) };

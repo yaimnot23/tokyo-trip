@@ -8,7 +8,7 @@ export async function createStore(CONFIG, room, askCreate) {
   if (room && CONFIG.FIREBASE && CONFIG.FIREBASE.projectId) {
     try { return await firebaseStore(CONFIG, room, askCreate); }
     catch (e) {
-      if (e && e.code === "declined") throw e;
+      if (e && (e.code === "declined" || e.code === "noroom")) throw e;
       console.error("Firebase 초기화 실패, 로컬 모드로 전환:", e);
     }
   }
@@ -16,15 +16,29 @@ export async function createStore(CONFIG, room, askCreate) {
 }
 
 /* ---------------- Firebase ---------------- */
+// Firebase 앱/Firestore 는 페이지당 한 번만 초기화한다. (입장 실패 후 다시 입력하면 이 함수가 또 불리는데,
+// initializeFirestore 를 두 번 부르면 예외가 나서 조용히 '로컬 모드'로 떨어지던 버그 방지)
+let fbInit = null;
+function initFirebase(CONFIG) {
+  if (!fbInit) {
+    fbInit = (async () => {
+      const base = `https://www.gstatic.com/firebasejs/${FB_VER}`;
+      const [{ initializeApp }, fs] = await Promise.all([
+        import(`${base}/firebase-app.js`), import(`${base}/firebase-firestore.js`),
+      ]);
+      const app = initializeApp(CONFIG.FIREBASE);
+      const db = fs.initializeFirestore(app, {
+        localCache: fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() }),
+      });
+      return { fs, db };
+    })();
+    fbInit.catch(() => { fbInit = null; }); // 네트워크 실패 등은 다시 시도 가능하게
+  }
+  return fbInit;
+}
+
 async function firebaseStore(CONFIG, room, askCreate) {
-  const base = `https://www.gstatic.com/firebasejs/${FB_VER}`;
-  const [{ initializeApp }, fs] = await Promise.all([
-    import(`${base}/firebase-app.js`), import(`${base}/firebase-firestore.js`),
-  ]);
-  const app = initializeApp(CONFIG.FIREBASE);
-  const db = fs.initializeFirestore(app, {
-    localCache: fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() }),
-  });
+  const { fs, db } = await initFirebase(CONFIG);
   const tripRef = fs.doc(db, "trips", room.key);
   const stopsCol = fs.collection(db, "trips", room.key, "stops");
   const candCol = fs.collection(db, "trips", room.key, "candidates");
@@ -37,6 +51,8 @@ async function firebaseStore(CONFIG, room, askCreate) {
   let exists = null;
   try { exists = (await fs.getDocFromServer(tripRef)).exists(); }
   catch (e) { state.error = e; console.warn("방 확인 실패(오프라인이거나 규칙 문제):", e); }
+  // 초대 코드/링크로 온 경우: 방이 없으면 새로 만들지 않고 입장 실패
+  if (exists === false && room.joinOnly) { const err = new Error("noroom"); err.code = "noroom"; throw err; }
   if (exists === false) {
     if (askCreate && !(await askCreate())) { const err = new Error("declined"); err.code = "declined"; throw err; }
     const seed = buildSeed();
@@ -64,7 +80,7 @@ async function firebaseStore(CONFIG, room, askCreate) {
   }, (e) => { state.error = e; emit(); });
 
   return {
-    mode: "firebase", state,
+    mode: "firebase", state, roomKey: room.key,
     onChange(f) { listeners.add(f); if (state.ready) f(state); return () => listeners.delete(f); },
     saveTrip: (patch) => fs.setDoc(tripRef, clean(patch), { merge: true }),
     saveStop: (s) => fs.setDoc(fs.doc(stopsCol, s.id), clean(s), { merge: true }),

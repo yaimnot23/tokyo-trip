@@ -1,5 +1,5 @@
 import { init, app, subscribe, select, buildDay, labelOf, coordOf } from "./core.js";
-import { h, $, syncBadge, dayTabs, daySummary, dayActions, timeline, searchPanel, candidatePanel, candidateDrawer, budgetPanel, openSettings, openEditor, mapData } from "./ui.js";
+import { h, $, syncBadge, roomChip, dayTabs, daySummary, dayActions, timeline, searchPanel, candidatePanel, candidateDrawer, budgetPanel, openSettings, openEditor, mapData } from "./ui.js";
 import { MapView } from "./maps.js";
 import { CATS, mapsPlaceUrl, fmtMin } from "./calc.js";
 
@@ -49,7 +49,7 @@ function go(k) {
 }
 
 root.append(
-  h("header", { class: "top" }, title, h("span", { class: "grow" }), syncBadge(), h("a", { class: "icon", href: "desktop.html" + location.hash, title: "PC 버전", style: "text-decoration:none" }, "🖥"), h("button", { class: "icon", onclick: openSettings, "aria-label": "설정" }, "⚙")),
+  h("header", { class: "top" }, title, h("span", { class: "grow" }), roomChip(), syncBadge(), h("a", { class: "icon", href: "desktop.html" + location.hash, title: "PC 버전", style: "text-decoration:none" }, "🖥"), h("button", { class: "icon", onclick: openSettings, "aria-label": "설정" }, "⚙")),
   dayTabs(), content, drawer, fab, nav);
 go("plan");
 

@@ -1,5 +1,5 @@
 import { init, app, subscribe, select, setDay } from "./core.js";
-import { h, $, syncBadge, dayTabs, daySummary, dayActions, timeline, searchPanel, candidatePanel, budgetPanel, openSettings, mapData } from "./ui.js";
+import { h, $, syncBadge, roomChip, dayTabs, daySummary, dayActions, timeline, searchPanel, candidatePanel, budgetPanel, openSettings, mapData } from "./ui.js";
 import { MapView } from "./maps.js";
 
 await init();
@@ -21,7 +21,7 @@ function drawRight() {
 subscribe(() => drawRight());
 
 root.append(
-  h("header", { class: "top" }, title, h("span", { class: "grow" }), syncBadge(),
+  h("header", { class: "top" }, title, h("span", { class: "grow" }), roomChip(), syncBadge(),
     h("a", { class: "btn small", href: "mobile.html" + location.hash, title: "모바일 화면으로 보기" }, "📱 모바일 버전"),
     h("button", { class: "btn small", onclick: openSettings }, "⚙ 설정")),
   h("main", { class: "grid" },
