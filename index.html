@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>도쿄 여행 플래너</title><link rel="icon" href="data:,"></head>
+<body><p style="font-family:sans-serif;padding:20px">이동 중… <a href="desktop.html">PC 버전</a> · <a href="mobile.html">모바일 버전</a></p>
+<script>
+  // ?view=mobile / ?view=desktop 으로 강제 가능. 기본은 화면 크기로 자동 선택.
+  const v = new URLSearchParams(location.search).get("view");
+  const mobile = v ? v === "mobile" : (innerWidth < 760 || (matchMedia("(pointer:coarse)").matches && innerWidth < 900));
+  location.replace((mobile ? "mobile.html" : "desktop.html") + location.hash);
+</script></body></html>

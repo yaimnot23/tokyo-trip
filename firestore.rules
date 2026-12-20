@@ -1,0 +1,18 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 방 경로(trips/<방키>)의 방키는 '방 비밀번호를 해시한 64자리 16진수'입니다.
+    // - trips 전체 목록 조회는 막아서 다른 방을 찾을 수 없게 하고,
+    // - 방키(=비밀번호를 아는 사람만 만들 수 있는 경로)를 아는 사람만 읽고 쓸 수 있습니다.
+    match /trips/{room} {
+      allow list: if false;
+      allow get, create, update, delete: if room.matches('[0-9a-f]{64}');
+      match /stops/{stopId} {
+        allow read, write: if room.matches('[0-9a-f]{64}');
+      }
+      match /candidates/{candId} {
+        allow read, write: if room.matches('[0-9a-f]{64}');
+      }
+    }
+  }
+}
